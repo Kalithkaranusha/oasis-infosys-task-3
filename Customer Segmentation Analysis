@@ -1,0 +1,263 @@
+import pandas as pd
+import numpy as np
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler
+
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.metrics import silhouette_score
+from google.colab import files
+
+print("ecommerce_customer_churn_dataset.csv")
+uploaded = files.upload()
+ecommerce = pd.read_csv("ecommerce_customer_churn_dataset.csv")
+print("ecommerce Dataset Shape:", ecommerce.shape)
+display(ecommerce.head())
+print("\nDataset Information")
+print(ecommerce.info())
+
+print("\nMissing Values")
+print(ecommerce.isnull().sum())
+numeric_cols = ecommerce.select_dtypes(include=np.number).columns
+
+imputer = SimpleImputer(strategy="median")
+
+ecommerce[numeric_cols] = imputer.fit_transform(
+    ecommerce[numeric_cols]
+)
+print("\nSummary Statistics")
+display(ecommerce.describe())
+plt.figure(figsize=(8,5))
+
+sns.histplot(
+    ecommerce["Age"],
+    bins=30,
+    kde=True
+)
+
+plt.title("Age Distribution")
+plt.xlabel("Age")
+plt.show()
+plt.figure(figsize=(6,4))
+
+sns.countplot(
+    data=ecommerce,
+    x="Gender"
+)
+
+plt.title("Gender Distribution")
+plt.show()
+plt.figure(figsize=(10,5))
+
+ecommerce["Country"].value_counts().plot(
+    kind="bar"
+)
+
+plt.title("Customers by Country")
+plt.ylabel("Count")
+plt.show()
+plt.figure(figsize=(6,4))
+
+sns.countplot(
+data=ecommerce,
+x="Churned"
+)
+
+plt.title("Customer Churn Distribution")
+plt.show()
+
+# =====================================================
+# CORRELATION HEATMAP
+# =====================================================
+
+plt.figure(figsize=(14,10))
+
+sns.heatmap(
+ecommerce[numeric_cols].corr(),
+cmap="coolwarm",
+annot=False
+)
+plt.title("Correlation Heatmap")
+plt.show()
+
+# =====================================================
+# CUSTOMER METRICS
+# =====================================================
+
+print("\nAverage Order Value:",
+round(ecommerce["Average_Order_Value"].mean(),2))
+
+print("Average Lifetime Value:",
+round(ecommerce["Lifetime_Value"].mean(),2))
+
+print("Average Total Purchases:",
+round(ecommerce["Total_Purchases"].mean(),2))
+
+# =====================================================
+# FEATURES FOR CLUSTERING
+# =====================================================
+cluster_features = [
+
+"Total_Purchases",
+"Average_Order_Value",
+"Lifetime_Value",
+"Login_Frequency",
+"Wishlist_Items",
+"Mobile_App_Usage",
+"Membership_Years"
+
+]
+
+X = ecommerce[cluster_features]
+
+# =====================================================
+# FEATURE SCALING
+# =====================================================
+
+scaler = StandardScaler()
+
+X_scaled = scaler.fit_transform(X)
+wcss = []
+
+for i in range(1, 11):
+
+    model = KMeans(
+        n_clusters=i,
+        random_state=42,
+        n_init=10
+    )
+
+    model.fit(X_scaled)
+
+    wcss.append(model.inertia_)
+
+plt.figure(figsize=(8,5))
+
+plt.plot(
+    range(1,11),
+    wcss,
+    marker="o"
+)
+
+plt.title("Elbow Method")
+plt.xlabel("Number of Clusters")
+plt.ylabel("WCSS")
+
+plt.show()
+kmeans = KMeans(
+    n_clusters=4,
+    random_state=42,
+    n_init=10
+)
+
+ecommerce["Cluster"] = kmeans.fit_predict(
+    X_scaled
+)
+score = silhouette_score(
+    X_scaled,
+    ecommerce["Cluster"]
+)
+
+print("\nSilhouette Score:", round(score,3))
+pca = PCA(n_components=2)
+
+pca_result = pca.fit_transform(
+    X_scaled
+)
+
+ecommerce["PCA1"] = pca_result[:,0]
+ecommerce["PCA2"] = pca_result[:,1]
+
+plt.figure(figsize=(10,6))
+
+sns.scatterplot(
+    data=ecommerce,
+    x="PCA1",
+    y="PCA2",
+    hue="Cluster",
+    palette="Set1"
+)
+
+plt.title("Customer Segments using PCA")
+
+plt.show()
+cluster_summary = ecommerce.groupby("Cluster")[
+    cluster_features
+].mean()
+
+print("\nCluster Summary")
+
+display(cluster_summary)
+plt.figure(figsize=(8,5))
+
+sns.barplot(
+    data=ecommerce,
+    x="Cluster",
+    y="Lifetime_Value"
+)
+
+plt.title("Lifetime Value by Cluster")
+
+plt.show()
+plt.figure(figsize=(8,5))
+
+sns.boxplot(
+    data=ecommerce,
+    x="Cluster",
+    y="Total_Purchases"
+)
+
+plt.title("Total Purchases by Cluster")
+
+plt.show()
+plt.figure(figsize=(8,5))
+
+sns.boxplot(
+    data=ecommerce,
+    x="Cluster",
+    y="Average_Order_Value"
+)
+
+plt.title("Average Order Value by Cluster")
+
+plt.show()
+plt.figure(figsize=(8,5))
+
+sns.barplot(
+    data=ecommerce,
+    x="Cluster",
+    y="Membership_Years"
+)
+
+plt.title("Membership Years by Cluster")
+
+plt.show()
+print("\n==============================")
+print("CUSTOMER SEGMENT INSIGHTS")
+print("==============================")
+
+display(cluster_summary)
+
+print("""
+Cluster with highest Lifetime Value:
+Focus on premium loyalty rewards.
+
+Cluster with highest purchases:
+Target with exclusive offers.
+
+Cluster with low engagement:
+Use re-engagement campaigns and discounts.
+
+Cluster with high membership years:
+Retain through VIP programs.
+""")
+ecommerce.to_csv(
+    "customer_segments.csv",
+    index=False
+)
+
+print("\ncustomer_segments.csv saved successfully.")
